@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TAKTİK HARİTA">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#040c06">
+<title>TAKTİK HARİTA</title>
+
+<!-- PWA Manifest (inline) -->
+
+<link rel="manifest" href="data:application/manifest+json,{
+  %22name%22:%22Taktik+Harita+Sistemi%22,
+  %22short_name%22:%22TAKTİK%22,
+  %22description%22:%22Askeri+taktik+harita+uygulaması%22,
+  %22start_url%22:%22.%22,
+  %22display%22:%22standalone%22,
+  %22background_color%22:%22%23040c06%22,
+  %22theme_color%22:%22%23040c06%22,
+  %22orientation%22:%22portrait%22,
+  %22icons%22:[{%22src%22:%22data:image/svg+xml,%3Csvg+xmlns='http://www.w3.org/2000/svg'+viewBox='0+0+512+512'%3E%3Crect+width='512'+height='512'+fill='%23040c06'/%3E%3Ccircle+cx='256'+cy='256'+r='220'+fill='none'+stroke='%2300ff41'+stroke-width='12'/%3E%3Cpolygon+points='256,60+236,256+256,220+276,256'+fill='%23ff3b3b'/%3E%3Cpolygon+points='256,452+236,256+256,292+276,256'+fill='%2300ff41'/%3E%3Ccircle+cx='256'+cy='256'+r='18'+fill='%2300ff41'/%3E%3C/svg%3E%22,%22sizes%22:%22512x512%22,%22type%22:%22image/svg+xml%22,%22purpose%22:%22any+maskable%22}]
+}">
+
+<!-- Apple Touch Icon (inline SVG as data URI) -->
+
+<link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='80' fill='%23040c06'/><circle cx='256' cy='256' r='200' fill='none' stroke='%2300ff41' stroke-width='14'/><polygon points='256,70 236,256 256,225 276,256' fill='%23ff3b3b'/><polygon points='256,442 236,256 256,287 276,256' fill='%2300ff41'/><circle cx='256' cy='256' r='20' fill='%2300ff41'/><text x='256' y='480' text-anchor='middle' fill='%2300ff41' font-family='monospace' font-size='48'>TAK</text></svg>">
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+
+<style>
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body { width:100%; height:100%; overflow:hidden; background:#040c06; font-family:'Courier New',Courier,monospace; color:#00ff41; user-select:none; }
+
+#map { position:absolute; inset:0; z-index:1; }
+
+body::after { content:''; position:fixed; inset:0; background:repeating-linear-gradient(0deg,rgba(0,0,0,0.03) 0,rgba(0,0,0,0.03) 1px,transparent 1px,transparent 3px); pointer-events:none; z-index:9999; }
+
+/* TOP BAR */
+#topbar { position:fixed; top:0; left:0; right:0; z-index:500; height:52px; background:rgba(4,10,6,0.97); border-bottom:1px solid rgba(0,255,65,0.3); display:flex; align-items:center; padding:0 6px; gap:0; }
+.tb-seg { display:flex; flex-direction:column; justify-content:center; padding:0 8px; border-right:1px solid rgba(0,255,65,0.2); height:100%; min-width:0; }
+.tb-seg:last-child { border-right:none; margin-left:auto; text-align:right; }
+.tb-lbl { font-size:7px; color:#00aa2a; letter-spacing:1.5px; margin-bottom:1px; white-space:nowrap; }
+.tb-val { font-size:11px; color:#00ff41; letter-spacing:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:bold; }
+#title-seg { font-size:11px; font-weight:bold; letter-spacing:3px; color:#00ff41; text-shadow:0 0 10px #00ff41; display:flex; align-items:center; gap:6px; padding:0 10px; border-right:1px solid rgba(0,255,65,0.2); height:100%; white-space:nowrap; flex-shrink:0; }
+.blink-dot { width:7px; height:7px; background:#00ff41; border-radius:50%; box-shadow:0 0 6px #00ff41; animation:blink 1.2s infinite; flex-shrink:0; }
+#coord-seg { flex:1; }
+
+/* STATUS */
+#status-col { position:fixed; left:8px; top:60px; z-index:500; display:flex; flex-direction:column; gap:3px; }
+.badge { padding:3px 7px; font-size:8px; letter-spacing:1.5px; border:1px solid; display:flex; align-items:center; gap:5px; }
+.badge-ok   { border-color:#00ff41; color:#00ff41; background:rgba(0,255,65,0.07); }
+.badge-warn { border-color:#ffd700; color:#ffd700; background:rgba(255,215,0,0.07); }
+.badge-err  { border-color:#ff3b3b; color:#ff3b3b; background:rgba(255,59,59,0.07); }
+.badge-dot  { width:5px; height:5px; border-radius:50%; background:currentColor; flex-shrink:0; }
+.badge-warn .badge-dot, .badge-err .badge-dot { animation:blink 0.7s infinite; }
+
+/* COMPASS */
+#compass { position:fixed; left:8px; bottom:75px; z-index:500; width:80px; height:80px; cursor:pointer; }
+#compass-svg { width:80px; height:80px; filter:drop-shadow(0 0 6px rgba(0,255,65,0.4)); }
+#compass-label { position:absolute; bottom:-16px; left:50%; transform:translateX(-50%); font-size:7px; color:#00aa2a; letter-spacing:1px; white-space:nowrap; }
+
+/* RIGHT BUTTONS */
+#rightbtns { position:fixed; right:8px; top:50%; transform:translateY(-50%); z-index:500; display:flex; flex-direction:column; gap:5px; }
+.rbtn { width:42px; height:42px; background:rgba(4,10,6,0.93); border:1px solid rgba(0,255,65,0.3); color:#00aa2a; font-size:16px; display:flex; align-items:center; justify-content:center; cursor:pointer; transition:all 0.15s; font-family:inherit; }
+.rbtn:active, .rbtn.on { color:#00ff41; border-color:#00ff41; background:rgba(0,255,65,0.12); box-shadow:0 0 10px rgba(0,255,65,0.3); }
+
+/* TOOLBAR */
+#toolbar { position:fixed; bottom:0; left:0; right:0; z-index:500; background:rgba(4,10,6,0.97); border-top:1px solid rgba(0,255,65,0.3); display:flex; }
+.tbtn { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:8px 2px; gap:2px; background:transparent; border:none; border-right:1px solid rgba(0,255,65,0.15); color:#00aa2a; cursor:pointer; transition:all 0.15s; font-family:inherit; }
+.tbtn:last-child { border-right:none; }
+.tbtn .ico { font-size:18px; line-height:1; }
+.tbtn .lbl { font-size:7px; letter-spacing:1px; }
+.tbtn.active { color:#00ff41; background:rgba(0,255,65,0.08); box-shadow:inset 0 2px 0 #00ff41; }
+.tbtn:active { background:rgba(0,255,65,0.15); }
+
+/* CROSSHAIR */
+#crosshair { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); pointer-events:none; z-index:499; opacity:0.5; }
+
+/* RESULT PANEL */
+#result-panel { position:fixed; left:50%; bottom:73px; transform:translateX(-50%); z-index:600; background:rgba(4,10,6,0.97); border:1px solid rgba(0,255,65,0.3); min-width:265px; max-width:310px; display:none; }
+#result-panel.show { display:block; }
+.rp-head { display:flex; justify-content:space-between; align-items:center; padding:7px 10px; border-bottom:1px solid rgba(0,255,65,0.2); background:rgba(0,255,65,0.05); }
+.rp-head-title { font-size:9px; letter-spacing:3px; color:#00ff41; font-weight:bold; }
+.rp-x { background:none; border:none; color:#00aa2a; cursor:pointer; font-size:16px; padding:0 2px; }
+.rp-content { padding:10px; }
+.rp-row { display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid rgba(0,255,65,0.08); }
+.rp-row:last-child { border:none; }
+.rp-key { font-size:8px; letter-spacing:2px; color:#00aa2a; }
+.rp-big { font-size:16px; font-weight:bold; color:#00ff41; text-shadow:0 0 8px rgba(0,255,65,0.4); }
+.rp-unit { font-size:8px; color:#00aa2a; margin-left:2px; }
+
+/* ELEVATION PANEL */
+#elev-panel { position:fixed; left:50%; bottom:73px; transform:translateX(-50%); z-index:600; background:rgba(4,10,6,0.97); border:1px solid rgba(0,229,255,0.35); width:285px; display:none; }
+#elev-panel.show { display:block; }
+.ep-head { display:flex; justify-content:space-between; align-items:center; padding:7px 10px; border-bottom:1px solid rgba(0,229,255,0.2); background:rgba(0,229,255,0.05); }
+.ep-title { font-size:9px; letter-spacing:3px; color:#00e5ff; font-weight:bold; }
+.ep-x { background:none; border:none; color:#00aa2a; cursor:pointer; font-size:16px; padding:0 2px; }
+.ep-body { padding:11px; }
+.ep-field { margin-bottom:8px; }
+.ep-lbl { display:block; font-size:7px; letter-spacing:2px; color:#00aa2a; margin-bottom:3px; }
+.ep-inp { width:100%; padding:7px 8px; background:rgba(0,255,65,0.05); border:1px solid rgba(0,255,65,0.3); color:#00ff41; font-family:inherit; font-size:15px; outline:none; -webkit-appearance:none; border-radius:0; }
+.ep-inp:focus { border-color:#00ff41; }
+.ep-tip { font-size:7px; color:#00aa2a; letter-spacing:1px; margin-top:2px; }
+.ep-btn { width:100%; padding:9px; background:rgba(0,255,65,0.1); border:1px solid #00ff41; color:#00ff41; font-family:inherit; font-size:10px; letter-spacing:3px; cursor:pointer; margin-top:4px; }
+.ep-btn:active { background:rgba(0,255,65,0.25); }
+.ep-result { margin-top:10px; padding:8px; background:rgba(0,229,255,0.05); border:1px solid rgba(0,229,255,0.25); display:none; }
+.ep-result.show { display:block; }
+.ep-res-row { display:flex; justify-content:space-between; padding:3px 0; }
+.ep-res-k { font-size:8px; letter-spacing:2px; color:#00aa2a; }
+.ep-res-v { font-size:15px; font-weight:bold; color:#00e5ff; }
+
+/* INSTALL BANNER */
+#install-banner { position:fixed; top:60px; left:50%; transform:translateX(-50%); z-index:800; background:rgba(4,10,6,0.97); border:1px solid #ffd700; padding:8px 14px; display:none; align-items:center; gap:10px; white-space:nowrap; }
+#install-banner.show { display:flex; }
+#install-banner span { font-size:9px; letter-spacing:1.5px; color:#ffd700; }
+.install-btn { padding:4px 10px; background:rgba(255,215,0,0.15); border:1px solid #ffd700; color:#ffd700; font-family:inherit; font-size:8px; letter-spacing:2px; cursor:pointer; }
+.install-close { background:none; border:none; color:#ffd700; cursor:pointer; font-size:14px; padding:0; }
+
+/* HINT / TOAST */
+#hint { position:fixed; top:60px; left:50%; transform:translateX(-50%); z-index:600; background:rgba(4,10,6,0.95); border:1px solid #ffd700; color:#ffd700; padding:4px 14px; font-size:8px; letter-spacing:1.5px; white-space:nowrap; opacity:0; pointer-events:none; transition:opacity 0.3s; }
+#hint.show { opacity:1; }
+#toast { position:fixed; top:60px; left:50%; transform:translateX(-50%) translateY(-8px); z-index:700; background:rgba(4,10,6,0.97); border:1px solid #00ff41; color:#00ff41; padding:4px 14px; font-size:9px; letter-spacing:2px; white-space:nowrap; opacity:0; pointer-events:none; transition:all 0.25s; }
+#toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+/* LEAFLET */
+.leaflet-control-zoom { display:none !important; }
+.leaflet-tile-pane { filter:brightness(0.88) saturate(0.75); }
+.leaflet-popup-content-wrapper { background:rgba(4,10,6,0.97) !important; border:1px solid rgba(0,255,65,0.35) !important; border-radius:0 !important; color:#00ff41 !important; font-family:'Courier New',monospace !important; font-size:11px !important; }
+.leaflet-popup-tip { background:#021205 !important; }
+.leaflet-popup-close-button { color:#00aa2a !important; }
+.leaflet-popup-content { margin:10px 12px !important; line-height:1.7 !important; }
+.leaflet-control-attribution { font-size:7px !important; background:rgba(4,10,6,0.7) !important; color:#00aa2a !important; }
+
+/* MARKERS */
+.gps-pulse { width:16px; height:16px; background:#00ff41; border-radius:50%; border:3px solid rgba(0,255,65,0.25); box-shadow:0 0 10px #00ff41; animation:gpspulse 2s infinite; }
+.meas-start { width:12px; height:12px; border-radius:50%; background:#00e5ff; border:2px solid rgba(0,229,255,0.3); box-shadow:0 0 8px #00e5ff; }
+.meas-dot { width:10px; height:10px; border-radius:50%; background:#ffd700; border:2px solid rgba(255,215,0,0.3); box-shadow:0 0 8px #ffd700; }
+.wp-dot { width:14px; height:14px; border-radius:50%; border:2px solid #ff3b3b; background:rgba(255,59,59,0.1); box-shadow:0 0 8px rgba(255,59,59,0.5); position:relative; }
+.wp-dot::after { content:''; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:5px; height:5px; background:#ff3b3b; border-radius:50%; }
+.acc-ring { border:1.5px solid rgba(0,255,65,0.4) !important; background:rgba(0,255,65,0.03) !important; }
+
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.15} }
+@keyframes gpspulse { 0%,100%{box-shadow:0 0 10px #00ff41} 50%{box-shadow:0 0 20px #00ff41,0 0 35px rgba(0,255,65,0.4)} }
+@keyframes compassspin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
+</style>
+
+</head>
+<body>
+
+<div id="map"></div>
+
+<div id="crosshair">
+  <svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="rgba(0,255,65,0.65)" stroke-width="1.2">
+    <line x1="20" y1="0" x2="20" y2="8"/><line x1="20" y1="32" x2="20" y2="40"/>
+    <line x1="0" y1="20" x2="8" y2="20"/><line x1="32" y1="20" x2="40" y2="20"/>
+    <circle cx="20" cy="20" r="5" stroke-opacity="0.45"/>
+    <circle cx="20" cy="20" r="11" stroke-opacity="0.2"/>
+  </svg>
+</div>
+
+<!-- TOP BAR -->
+
+<div id="topbar">
+  <div id="title-seg"><div class="blink-dot"></div>TAKTİK</div>
+  <div class="tb-seg" id="coord-seg">
+    <div class="tb-lbl">KONUM (WGS84)</div>
+    <div class="tb-val" id="coord-val">GPS BEKLENİYOR…</div>
+  </div>
+  <div class="tb-seg" style="min-width:58px">
+    <div class="tb-lbl">İRTİFA</div>
+    <div class="tb-val" id="alt-val">--- m</div>
+  </div>
+  <div class="tb-seg" style="min-width:58px">
+    <div class="tb-lbl">HATA ±</div>
+    <div class="tb-val" id="acc-val">--- m</div>
+  </div>
+  <div class="tb-seg" style="min-width:68px;text-align:right">
+    <div class="tb-lbl">SAAT</div>
+    <div class="tb-val" id="clock-val">--:--:--</div>
+  </div>
+</div>
+
+<!-- STATUS -->
+
+<div id="status-col">
+  <div class="badge badge-warn" id="gps-badge"><div class="badge-dot"></div><span id="gps-txt">GPS ARANIY…</span></div>
+  <div class="badge badge-warn" id="compass-badge"><div class="badge-dot"></div><span id="compass-txt">PUSULA BEKLE</span></div>
+  <div class="badge badge-ok"><div class="badge-dot"></div><span id="layer-txt">OSM STANDART</span></div>
+  <div class="badge badge-ok"><div class="badge-dot"></div><span id="zoom-txt">ZOOM 13</span></div>
+</div>
+
+<!-- COMPASS -->
+
+<div id="compass" onclick="requestCompass()">
+  <svg id="compass-svg" viewBox="0 0 80 80">
+    <!-- Dış halka -->
+    <circle cx="40" cy="40" r="37" fill="rgba(4,10,6,0.92)" stroke="rgba(0,255,65,0.4)" stroke-width="1.5"/>
+    <!-- Derecelendirme çizgileri -->
+    <g id="compass-ticks" stroke="rgba(0,255,65,0.25)" stroke-width="0.8">
+      <line x1="40" y1="5" x2="40" y2="11"/>
+      <line x1="40" y1="69" x2="40" y2="75"/>
+      <line x1="5" y1="40" x2="11" y2="40"/>
+      <line x1="69" y1="40" x2="75" y2="40"/>
+      <!-- 45 derece çizgileri -->
+      <line x1="65.2" y1="14.8" x2="61.0" y2="19.0"/>
+      <line x1="14.8" y1="14.8" x2="19.0" y2="19.0"/>
+      <line x1="14.8" y1="65.2" x2="19.0" y2="61.0"/>
+      <line x1="65.2" y1="65.2" x2="61.0" y2="61.0"/>
+    </g>
+    <!-- Yön yazıları (sabit - döner kadranın içinde değil) -->
+    <text x="40" y="20" text-anchor="middle" fill="#ff3b3b" font-family="Courier New" font-size="9" font-weight="bold">K</text>
+    <text x="40" y="71" text-anchor="middle" fill="rgba(0,255,65,0.6)" font-family="Courier New" font-size="8">G</text>
+    <text x="67" y="43" text-anchor="middle" fill="rgba(0,255,65,0.6)" font-family="Courier New" font-size="8">D</text>
+    <text x="13" y="43" text-anchor="middle" fill="rgba(0,255,65,0.6)" font-family="Courier New" font-size="8">B</text>
+    <!-- İbre (dönen kısım) -->
+    <g id="compass-needle" style="transform-origin:40px 40px; transform:rotate(0deg); transition:transform 0.15s ease-out;">
+      <!-- Kuzey ibresi (kırmızı) -->
+      <polygon points="40,13 37,40 40,34 43,40" fill="#ff3b3b" opacity="0.95"/>
+      <!-- Güney ibresi (yeşil) -->
+      <polygon points="40,67 37,40 40,46 43,40" fill="rgba(0,255,65,0.5)"/>
+    </g>
+    <circle cx="40" cy="40" r="3" fill="rgba(0,255,65,0.4)"/>
+    <!-- Derece değeri -->
+    <text id="hdg-val" x="40" y="55" text-anchor="middle" fill="rgba(0,255,65,0.8)" font-family="Courier New" font-size="8" font-weight="bold">000°</text>
+  </svg>
+  <div id="compass-label">PUSULA</div>
+</div>
+
+<!-- RIGHT BUTTONS -->
+
+<div id="rightbtns">
+  <div class="rbtn" id="track-btn" onclick="toggleTrack()" title="GPS Takip">⊕</div>
+  <div class="rbtn" onclick="map.zoomIn()">＋</div>
+  <div class="rbtn" onclick="map.zoomOut()">－</div>
+  <div class="rbtn" onclick="clearAll()">✕</div>
+</div>
+
+<!-- TOOLBAR -->
+
+<div id="toolbar">
+  <button class="tbtn active" id="btn-nav"  onclick="setTool('nav')"><span class="ico">🗺</span><span class="lbl">HARİTA</span></button>
+  <button class="tbtn" id="btn-dist" onclick="setTool('dist')"><span class="ico">📏</span><span class="lbl">MESAFE</span></button>
+  <button class="tbtn" id="btn-azim" onclick="setTool('azim')"><span class="ico">🧭</span><span class="lbl">AZİMUT</span></button>
+  <button class="tbtn" id="btn-elev" onclick="openElev()"><span class="ico">📐</span><span class="lbl">YÜKSELİŞ</span></button>
+  <button class="tbtn" id="btn-wp"   onclick="setTool('wp')"><span class="ico">⊛</span><span class="lbl">İŞARET</span></button>
+  <button class="tbtn" onclick="cycleLayer()"><span class="ico">⊞</span><span class="lbl">KATMAN</span></button>
+</div>
+
+<!-- INSTALL BANNER -->
+
+<div id="install-banner">
+  <span>📲 UYGULAMAYA EKLE</span>
+  <button class="install-btn" id="install-btn" onclick="installApp()">YÜKLE</button>
+  <button class="install-close" onclick="closeInstall()">✕</button>
+</div>
+
+<div id="hint"></div>
+<div id="toast"></div>
+
+<!-- RESULT PANEL -->
+
+<div id="result-panel">
+  <div class="rp-head"><span class="rp-head-title" id="rp-title">SONUÇ</span><button class="rp-x" onclick="closeResult()">✕</button></div>
+  <div class="rp-content" id="rp-body"></div>
+</div>
+
+<!-- ELEVATION PANEL -->
+
+<div id="elev-panel">
+  <div class="ep-head"><span class="ep-title">📐 YÜKSELİŞ AÇISI</span><button class="ep-x" onclick="closeElev()">✕</button></div>
+  <div class="ep-body">
+    <div style="font-size:7px;color:#00aa2a;letter-spacing:1px;margin-bottom:10px;line-height:1.7">Gözlemci ile hedef arasındaki dikey bakış açısı.<br>(+) yukarı &nbsp;|&nbsp; (−) aşağı</div>
+    <div class="ep-field"><label class="ep-lbl">GÖZLEMCİ İRTİFASI (METRE)</label><input class="ep-inp" id="ep-obs" type="number" placeholder="örn: 850" inputmode="decimal"></div>
+    <div class="ep-field"><label class="ep-lbl">HEDEF İRTİFASI (METRE)</label><input class="ep-inp" id="ep-tgt" type="number" placeholder="örn: 1200" inputmode="decimal"></div>
+    <div class="ep-field"><label class="ep-lbl">YATAY MESAFE (METRE)</label><input class="ep-inp" id="ep-dist" type="number" placeholder="örn: 3000" inputmode="decimal"><div class="ep-tip">💡 Mesafe aracından buraya aktarabilirsin</div></div>
+    <button class="ep-btn" onclick="calcElev()">HESAPLA →</button>
+    <div class="ep-result" id="ep-result">
+      <div class="ep-res-row"><span class="ep-res-k">YÜKSELİŞ AÇISI</span><span class="ep-res-v" id="ep-angle">---</span></div>
+      <div class="ep-res-row"><span class="ep-res-k">EĞİM MESAFESİ</span><span class="ep-res-v" id="ep-slant">---</span></div>
+      <div class="ep-res-row"><span class="ep-res-k">YÜKSEKLİK FARKI</span><span class="ep-res-v" id="ep-hdiff">---</span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════
+// SERVICE WORKER (offline cache)
+// ═══════════════════════════════
+if ('serviceWorker' in navigator) {
+  var swCode = [
+    "var CACHE='taktik-v3';",
+    "self.addEventListener('install',function(e){self.skipWaiting();});",
+    "self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(keys){return Promise.all(keys.filter(function(k){return k!==CACHE;}).map(function(k){return caches.delete(k);}));}));});",
+    "self.addEventListener('fetch',function(e){",
+    "  var url=e.request.url;",
+    "  if(url.includes('tile.openstreetmap')||url.includes('tile.opentopomap')||url.includes('arcgisonline')){",
+    "    e.respondWith(caches.open(CACHE).then(function(c){",
+    "      return c.match(e.request).then(function(r){",
+    "        if(r)return r;",
+    "        return fetch(e.request).then(function(res){if(res&&res.ok)c.put(e.request,res.clone());return res;}).catch(function(){return new Response('',{status:503});});",
+    "      });",
+    "    }));",
+    "  }",
+    "});"
+  ].join('\n');
+  var swBlob = new Blob([swCode], {type:'application/javascript'});
+  var swUrl = URL.createObjectURL(swBlob);
+  navigator.serviceWorker.register(swUrl).catch(function(){});
+}
+
+// ═══════════════════════════════
+// PWA INSTALL
+// ═══════════════════════════════
+var deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', function(e) {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById('install-banner').classList.add('show');
+});
+window.addEventListener('appinstalled', function() {
+  document.getElementById('install-banner').classList.remove('show');
+  toast('UYGULAMA YÜKLENDİ ✓');
+});
+function installApp() {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  deferredPrompt.userChoice.then(function(r) {
+    if (r.outcome === 'accepted') toast('YÜKLENİYOR…');
+    deferredPrompt = null;
+  });
+}
+function closeInstall() { document.getElementById('install-banner').classList.remove('show'); }
+
+// ═══════════════════════════════
+// MAP
+// ═══════════════════════════════
+var map = L.map('map', {center:[39.9255,32.8664], zoom:13, zoomControl:false, tap:true, tapTolerance:20, preferCanvas:true});
+var LAYERS = [
+  {name:'OSM STANDART', tile:L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'})},
+  {name:'TOPOGRAFİK',   tile:L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenTopoMap'})},
+  {name:'UYDU (ESRI)',  tile:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'© Esri'})},
+  {name:'ESRI SOKAK',   tile:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'© Esri'})}
+];
+var layerIdx = 0;
+LAYERS[0].tile.addTo(map);
+
+function cycleLayer() {
+  map.removeLayer(LAYERS[layerIdx].tile);
+  layerIdx = (layerIdx + 1) % LAYERS.length;
+  LAYERS[layerIdx].tile.addTo(map);
+  document.getElementById('layer-txt').textContent = LAYERS[layerIdx].name;
+  toast(LAYERS[layerIdx].name);
+}
+map.on('zoomend', function() { document.getElementById('zoom-txt').textContent = 'ZOOM ' + map.getZoom(); });
+
+// ═══════════════════════════════
+// SAAT
+// ═══════════════════════════════
+function tickClock() {
+  var n = new Date(), p = function(v){return String(v).padStart(2,'0');};
+  document.getElementById('clock-val').textContent = p(n.getHours())+':'+p(n.getMinutes())+':'+p(n.getSeconds());
+}
+setInterval(tickClock, 1000); tickClock();
+
+// ═══════════════════════════════
+// GPS
+// ═══════════════════════════════
+var gpsMarker=null, accCircle=null, tracking=false, lastPos=null;
+var gpsIcon = L.divIcon({className:'', iconSize:[16,16], iconAnchor:[8,8], html:'<div class="gps-pulse"></div>'});
+
+if ('geolocation' in navigator) {
+  navigator.geolocation.watchPosition(
+    function(pos) {
+      var lat=pos.coords.latitude, lon=pos.coords.longitude, acc=pos.coords.accuracy, alt=pos.coords.altitude;
+      lastPos = pos;
+      if (!gpsMarker) { gpsMarker = L.marker([lat,lon],{icon:gpsIcon,zIndexOffset:1000}).addTo(map).bindPopup('<b>MEVCUT KONUM</b><br>'+lat.toFixed(6)+'<br>'+lon.toFixed(6)); }
+      else { gpsMarker.setLatLng([lat,lon]); }
+      if (!accCircle) { accCircle = L.circle([lat,lon],{radius:acc,className:'acc-ring',weight:1}).addTo(map); }
+      else { accCircle.setLatLng([lat,lon]).setRadius(acc); }
+      document.getElementById('coord-val').textContent = lat.toFixed(5)+'°K  '+lon.toFixed(5)+'°D';
+      document.getElementById('acc-val').textContent = '±'+Math.round(acc)+' m';
+      document.getElementById('alt-val').textContent = (alt!==null&&alt!==undefined) ? Math.round(alt)+' m' : '--- m';
+      setBadge('gps-badge','ok','GPS ±'+Math.round(acc)+'m');
+      if (tracking) map.setView([lat,lon], map.getZoom());
+      if (alt!==null&&alt!==undefined&&!document.getElementById('ep-obs').value) document.getElementById('ep-obs').value=Math.round(alt);
+    },
+    function(err) {
+      var m={1:'KONUM İZNİ VER',2:'KONUM YOK',3:'GPS ZAMAN AŞIMI'};
+      setBadge('gps-badge','err',m[err.code]||'GPS HATASI');
+    },
+    {enableHighAccuracy:true, maximumAge:2000, timeout:15000}
+  );
+} else { setBadge('gps-badge','err','GPS DESTEKLENM.'); }
+
+function toggleTrack() {
+  tracking = !tracking;
+  document.getElementById('track-btn').classList.toggle('on', tracking);
+  if (tracking && lastPos) map.setView([lastPos.coords.latitude, lastPos.coords.longitude], map.getZoom());
+  toast(tracking ? 'GPS TAKİP AKTİF' : 'GPS TAKİP PASİF');
+}
+
+// ═══════════════════════════════
+// PUSULA - Telefon sensörü
+// ═══════════════════════════════
+var compassActive = false;
+var lastHeading = 0;
+var compassSmooth = 0;
+
+function requestCompass() {
+  if (compassActive) return;
+  // iOS 13+ için izin gerekli
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    DeviceOrientationEvent.requestPermission().then(function(result) {
+      if (result === 'granted') {
+        startCompass();
+      } else {
+        setBadge('compass-badge','err','PUSULA İZNİ YOK');
+        toast('Ayarlar > Safari > Hareket & Yönelim izni ver');
+      }
+    }).catch(function(e) {
+      setBadge('compass-badge','err','PUSULA HATASI');
+    });
+  } else {
+    // Android ve diğerleri - izin gerekmez
+    startCompass();
+  }
+}
+
+function startCompass() {
+  window.addEventListener('deviceorientationabsolute', handleOrientation, true);
+  window.addEventListener('deviceorientation', handleOrientation, true);
+  compassActive = true;
+  setBadge('compass-badge','ok','PUSULA AKTİF');
+  document.getElementById('compass-label').textContent = '';
+  toast('PUSULA AKTİF');
+}
+
+function handleOrientation(e) {
+  var heading = null;
+
+  // iOS: webkitCompassHeading en doğru değer
+  if (e.webkitCompassHeading !== undefined && e.webkitCompassHeading !== null) {
+    heading = e.webkitCompassHeading;
+  }
+  // Android: deviceorientationabsolute → alpha kuzeyden sapma
+  else if (e.absolute && e.alpha !== null) {
+    heading = (360 - e.alpha) % 360;
+  }
+  // Fallback: normal deviceorientation (manyetik kuzey)
+  else if (e.alpha !== null && e.alpha !== undefined) {
+    heading = (360 - e.alpha) % 360;
+  }
+
+  if (heading === null) return;
+
+  // Yumuşatma (titreşimi azaltır)
+  var diff = heading - compassSmooth;
+  if (diff > 180) diff -= 360;
+  if (diff < -180) diff += 360;
+  compassSmooth = (compassSmooth + diff * 0.3 + 360) % 360;
+
+  // İbre döndür - kadran değil, sadece ibre döner
+  document.getElementById('compass-needle').style.transform = 'rotate(' + (-compassSmooth) + 'deg)';
+  
+  // Derece göstergesi
+  var deg = Math.round(compassSmooth);
+  document.getElementById('hdg-val').textContent = String(deg).padStart(3,'0') + '°';
+
+  compassActive = true;
+}
+
+// Sayfa yüklendiğinde otomatik başlat (Android'de izin gerekmez)
+if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission !== 'function') {
+  startCompass();
+}
+// İlk tıklamada başlat mesajı (iOS için)
+if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+  document.getElementById('compass-label').textContent = '▶ DOKUN';
+  setBadge('compass-badge','warn','PUSULA: DOKUN');
+}
+
+// ═══════════════════════════════
+// ARAÇLAR
+// ═══════════════════════════════
+var activeTool='nav', measPts=[], measMarkers=[], measLine=null, measArrow=null, wpCount=0;
+var hints = {nav:'',dist:'HARİTAYA DOKUN → NOKTA EKLE (2+ nokta gerekli)',azim:'2 NOKTA SEÇ → AZİMUT HESAPLA',wp:'HARİTAYA DOKUN → İŞARET BIRAK'};
+
+function setTool(t) {
+  activeTool=t;
+  document.querySelectorAll('.tbtn').forEach(function(b){b.classList.remove('active');});
+  var m={nav:'btn-nav',dist:'btn-dist',azim:'btn-azim',wp:'btn-wp'};
+  if(m[t]) document.getElementById(m[t]).classList.add('active');
+  clearMeas(); closeResult(); closeElev(); hint(hints[t]||'');
+}
+
+map.on('click', function(e) {
+  var lat=e.latlng.lat, lng=e.latlng.lng;
+  if(activeTool==='dist') addDistPt(lat,lng);
+  else if(activeTool==='azim') addAzimPt(lat,lng);
+  else if(activeTool==='wp') addWP(lat,lng);
+});
+
+// MESAFE
+function addDistPt(lat,lng) {
+  var ico=L.divIcon({className:'',html:'<div class="'+(measPts.length===0?'meas-start':'meas-dot')+'"></div>',iconSize:[12,12],iconAnchor:[6,6]});
+  measMarkers.push(L.marker([lat,lng],{icon:ico}).addTo(map));
+  measPts.push({lat:lat,lng:lng});
+  if(measLine) map.removeLayer(measLine);
+  if(measPts.length>=2) {
+    measLine=L.polyline(measPts.map(function(p){return[p.lat,p.lng];}),{color:'rgba(255,215,0,0.8)',weight:2,dashArray:'7,4'}).addTo(map);
+    showDist();
+  }
+}
+function showDist() {
+  var total=0;
+  for(var i=1;i<measPts.length;i++) total+=haversine(measPts[i-1],measPts[i]);
+  var html='<div class="rp-row"><span class="rp-key">TOPLAM MESAFE</span><span class="rp-big">'+fmtM(total)+'</span></div>';
+  if(measPts.length>2) html+='<div class="rp-row"><span class="rp-key">SEGMENT</span><span class="rp-big" style="font-size:14px">'+(measPts.length-1)+'</span></div>';
+  html+='<div class="rp-row" style="cursor:pointer" onclick="sendToElev('+Math.round(total)+')"><span class="rp-key" style="color:#00e5ff">→ YÜKSELİŞ ARACINA GÖNDER</span><span style="color:#00e5ff">▶</span></div>';
+  showResult('📏 MESAFE',html);
+}
+function sendToElev(m) { document.getElementById('ep-dist').value=m; openElev(); toast('MESAFE: '+fmtM(m)); }
+
+// AZİMUT
+function addAzimPt(lat,lng) {
+  if(measPts.length>=2) clearMeas();
+  var ico=L.divIcon({className:'',html:'<div class="'+(measPts.length===0?'meas-start':'meas-dot')+'"></div>',iconSize:[12,12],iconAnchor:[6,6]});
+  measMarkers.push(L.marker([lat,lng],{icon:ico}).addTo(map));
+  measPts.push({lat:lat,lng:lng});
+  if(measPts.length===2) {
+    var A=measPts[0],B=measPts[1];
+    var brng=calcBearing(A,B), back=(brng+180)%360, dist=haversine(A,B);
+    if(measLine) map.removeLayer(measLine);
+    measLine=L.polyline([[A.lat,A.lng],[B.lat,B.lng]],{color:'rgba(0,229,255,0.8)',weight:2,dashArray:'7,4'}).addTo(map);
+    if(measArrow) map.removeLayer(measArrow);
+    measArrow=L.marker([B.lat,B.lng],{icon:L.divIcon({className:'',html:'<div style="transform:rotate('+brng+'deg);font-size:14px;color:#00e5ff;line-height:1">▲</div>',iconSize:[14,14],iconAnchor:[7,7]}),zIndexOffset:100}).addTo(map);
+    showResult('🧭 AZİMUT',
+      '<div class="rp-row"><span class="rp-key">İLERİ AZİMUT</span><span><span class="rp-big">'+brng.toFixed(1)+'</span><span class="rp-unit">°</span></span></div>'+
+      '<div class="rp-row"><span class="rp-key">GERİ AZİMUT</span><span><span class="rp-big">'+back.toFixed(1)+'</span><span class="rp-unit">°</span></span></div>'+
+      '<div class="rp-row"><span class="rp-key">YÖN</span><span class="rp-big" style="font-size:11px">'+brngCard(brng)+'</span></div>'+
+      '<div class="rp-row"><span class="rp-key">MESAFE</span><span class="rp-big">'+fmtM(dist)+'</span></div>'
+    );
+  }
+}
+
+// İŞARET NOKTASI
+function addWP(lat,lng) {
+  wpCount++;
+  var lbl='WP-'+String(wpCount).padStart(2,'0');
+  L.marker([lat,lng],{icon:L.divIcon({className:'',html:'<div class="wp-dot"></div>',iconSize:[14,14],iconAnchor:[7,7]})}).addTo(map)
+    .bindPopup('<b style="color:#ff3b3b">'+lbl+'</b><br>'+lat.toFixed(5)+'°K<br>'+lng.toFixed(5)+'°D');
+  toast(lbl+' İŞARETLENDİ');
+}
+
+// YÜKSELİŞ
+function openElev() { document.getElementById('elev-panel').classList.add('show'); document.getElementById('result-panel').classList.remove('show'); document.getElementById('btn-elev').classList.add('active'); }
+function closeElev() { document.getElementById('elev-panel').classList.remove('show'); document.getElementById('ep-result').classList.remove('show'); document.getElementById('btn-elev').classList.remove('active'); }
+function calcElev() {
+  var obs=parseFloat(document.getElementById('ep-obs').value), tgt=parseFloat(document.getElementById('ep-tgt').value), dist=parseFloat(document.getElementById('ep-dist').value);
+  if(isNaN(obs)||isNaN(tgt)||isNaN(dist)||dist<=0){toast('TÜM ALANLARI DOLDUR!');return;}
+  var hDiff=tgt-obs, angle=Math.atan2(hDiff,dist)*(180/Math.PI), slant=Math.sqrt(dist*dist+hDiff*hDiff), pre=hDiff>=0?'+':'';
+  document.getElementById('ep-angle').textContent=pre+angle.toFixed(2)+'°';
+  document.getElementById('ep-slant').textContent=fmtM(slant);
+  document.getElementById('ep-hdiff').textContent=pre+Math.round(hDiff)+' m';
+  document.getElementById('ep-result').classList.add('show');
+}
+
+// ═══════════════════════════════
+// YARDIMCI
+// ═══════════════════════════════
+function haversine(a,b) {
+  var R=6371000,p1=a.lat*Math.PI/180,p2=b.lat*Math.PI/180,dp=(b.lat-a.lat)*Math.PI/180,dl=(b.lng-a.lng)*Math.PI/180;
+  var x=Math.sin(dp/2)*Math.sin(dp/2)+Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)*Math.sin(dl/2);
+  return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
+}
+function calcBearing(a,b) {
+  var p1=a.lat*Math.PI/180,p2=b.lat*Math.PI/180,dl=(b.lng-a.lng)*Math.PI/180;
+  var y=Math.sin(dl)*Math.cos(p2),x=Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(dl);
+  return(Math.atan2(y,x)*180/Math.PI+360)%360;
+}
+function brngCard(b) { var d=['KUZEY','KKD','KUZEYDOĞU','DKD','DOĞU','DGD','GÜNEYDOĞU','GGD','GÜNEY','GGB','GÜNEYBATI','BGB','BATI','BKB','KUZEYBATI','KKB']; return d[Math.round(b/22.5)%16]; }
+function fmtM(m) { return m>=1000?(m/1000).toFixed(3)+' km':Math.round(m)+' m'; }
+function clearMeas() { measPts=[]; measMarkers.forEach(function(m){map.removeLayer(m);}); measMarkers=[]; if(measLine){map.removeLayer(measLine);measLine=null;} if(measArrow){map.removeLayer(measArrow);measArrow=null;} }
+function clearAll() { clearMeas(); closeResult(); closeElev(); toast('TEMİZLENDİ'); }
+function showResult(t,h) { document.getElementById('rp-title').textContent=t; document.getElementById('rp-body').innerHTML=h; document.getElementById('result-panel').classList.add('show'); closeElev(); }
+function closeResult() { document.getElementById('result-panel').classList.remove('show'); }
+function setBadge(id,type,text) { var el=document.getElementById(id); el.className='badge badge-'+type; el.querySelector('span').textContent=text; }
+var hT; function hint(t){var el=document.getElementById('hint');clearTimeout(hT);if(!t){el.classList.remove('show');return;}el.textContent=t;el.classList.add('show');hT=setTimeout(function(){el.classList.remove('show');},6000);}
+var tT; function toast(t){var el=document.getElementById('toast');clearTimeout(tT);el.textContent=t;el.classList.add('show');tT=setTimeout(function(){el.classList.remove('show');},2200);}
+</script>
+
+</body>
+</html>
